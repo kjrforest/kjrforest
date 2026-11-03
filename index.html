@@ -67,10 +67,10 @@ li .m{display:block;color:var(--sub);font-size:.82rem}
 .rd .m{display:block;color:#9fb6c9;font-size:.82rem;margin-bottom:10px}
 .rd p{margin:0 0 1em;line-height:1.95;color:#eaf2f8;white-space:pre-line;font-size:.97rem}
 .rd .box{border:2px solid #416f99;border-radius:12px;padding:12px 12px 2px;margin:16px 0;background:rgba(255,255,255,.04)}
-.rd .box .picbox{margin:0 0 12px}
+.rd .box .picbox{margin:0 0 12px;width:auto}
 .rd .box .picwrap{border:0}
 .rd .box .pic{margin:0 auto;border:1px solid #416f99;border-radius:8px}
-.rd .picbox{margin:4px 0 14px}
+.rd .picbox{margin:4px 0 14px;width:fit-content;max-width:100%}
 .rd .vid{position:relative;padding-top:56.25%;margin:6px 0 4px;border-radius:10px;overflow:hidden;background:#000}
 .rd .vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .rd .vlink{margin:0 0 14px;font-size:.85rem}
@@ -136,7 +136,7 @@ a.tk:hover,a.tk:focus-visible{filter:brightness(1.12);outline:2px solid #fff;out
 <div class="wrap">
   <h1>文章島</h1>
   <div id="world">
-  <p class="tag">點一座島進入。路燈亮著的島，有新文章。</p>
+  <p class="tag">點一座島進入。花火升空的島，有新文章。</p>
   <svg viewBox="0 0 400 480" role="group" aria-label="七座文章島">
     <g id="links"></g>
     <g id="islands"></g>
@@ -2849,6 +2849,258 @@ catEl.addEventListener("click",()=>{cntBox.classList.add("show");clearTimeout(ma
 function pick(id){if(busy)return;busy=true;current=id;drawMap();movePet(id);setTimeout(()=>enterIsland(id),REDUCE?0:1000);}
 
 drawMap();setSkin(skin);movePet(current);initCritters();setWild(true);initCounter();
+</script>
+<script>
+/* ===== 3D 地圖：自製輕量引擎（Canvas，不依賴外部函式庫）。拖曳旋轉、滾輪／雙指縮放 ===== */
+(()=>{
+const svg=document.querySelector("#world svg");svg.style.display="none";
+const cv=document.createElement("canvas");cv.setAttribute("aria-hidden","true");
+cv.style.cssText="display:block;width:100%;aspect-ratio:400/410;touch-action:none;cursor:grab";svg.after(cv);
+const ctx=cv.getContext("2d"),DPR=Math.min(2,devicePixelRatio||1);
+try{wildOn=false;cancelAnimationFrame(wraf);}catch(e){} setWild=()=>{};
+const rgb=h=>{if(h.length==4)h="#"+h[1]+h[1]+h[2]+h[2]+h[3]+h[3];return[1,3,5].map(i=>parseInt(h.substr(i,2),16));},mul=(c,f)=>c.map(v=>Math.min(255,v*f)|0);
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const nm=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l];};
+function F(v,o,c,e,L){v=v.filter((p,i,a)=>i==0||Math.hypot(...sub(p,a[i-1]))>1e-6);let n=nm(cr(sub(v[1],v[0]),sub(v[2],v[0])));
+ const m=[0,1,2].map(i=>v.reduce((s,p)=>s+p[i],0)/v.length);if(dt(n,sub(m,o))<0)n=n.map(x=>-x);return{v,n,c:rgb(c),e,L:L||2};}
+const box=(x,y,z,w,h,d,c,L)=>{const X=[x-w/2,x+w/2],Y=[y,y+h],Z=[z-d/2,z+d/2],P=(i,j,k)=>[X[i],Y[j],Z[k]],o=[x,y+h/2,z];
+ return[[P(0,0,0),P(1,0,0),P(1,1,0),P(0,1,0)],[P(0,0,1),P(1,0,1),P(1,1,1),P(0,1,1)],[P(0,0,0),P(0,0,1),P(0,1,1),P(0,1,0)],[P(1,0,0),P(1,0,1),P(1,1,1),P(1,1,0)],[P(0,1,0),P(1,1,0),P(1,1,1),P(0,1,1)]].map(v=>F(v,o,c,0,L));};
+const cyl=(x,y,z,r1,r2,h,n,c,rot=0,L,e)=>{const B=[],T=[],o=[x,y+h/2,z],f=[];
+ for(let k=0;k<n;k++){const a=rot+6.2832*k/n;B.push([x+r1*Math.cos(a),y,z+r1*Math.sin(a)]);T.push([x+r2*Math.cos(a),y+h,z+r2*Math.sin(a)]);}
+ for(let k=0;k<n;k++){const j=(k+1)%n;f.push(F([B[k],B[j],T[j],T[k]],o,c,e,L));}if(r2>0)f.push(F(T,o,c,e,L));return f;};
+const sph=(x,y,z,r,c,sy=1,e,lo)=>{const R=lo?3:5,S=lo?6:8,f=[],p=(i,k)=>{const t=-1.5708+3.1416*i/R,a=6.2832*k/S;return[x+r*Math.cos(t)*Math.cos(a),y+r*sy*Math.sin(t),z+r*Math.cos(t)*Math.sin(a)];};
+ for(let i=0;i<R;i++)for(let k=0;k<S;k++)f.push(F([p(i,k),p(i,k+1),p(i+1,k+1),p(i+1,k)],[x,y,z],c,e,2));return f;};
+const tree=(x,z,s,y)=>[...cyl(x,y,z,.22*s,.22*s,.7*s,6,"#7a4a1a"),...cyl(x,y+.5*s,z,1.15*s,.2*s,1.9*s,7,"#1f6b3f"),...cyl(x,y+1.5*s,z,.9*s,0,1.6*s,7,"#2f9a5a")];
+const mtn=(x,z,r,h,y)=>[...cyl(x,y,z,r,0,h,7,"#8a5a2b"),...cyl(x,y+h*.68,z,r*.32,0,h*.32,7,"#fff")];
+const HX=6/12*0+1;
+const WX=x=>(x-200)/12,WZ=y=>(y-260)/12;
+/* —— KJR 森林：小湖泊、瑪格麗特與野花、草叢、精緻小木屋 —— */
+const gable=(x,y,z,w,d,h,c,ce)=>{const o=[x,y+h/3,z],A=[x-w/2,y,z+d/2],B=[x+w/2,y,z+d/2],C=[x+w/2,y+h,z],D=[x-w/2,y+h,z],E=[x-w/2,y,z-d/2],G=[x+w/2,y,z-d/2];
+ return[F([A,B,C,D],o,c,0,2),F([E,G,C,D],o,c,0,2),F([A,E,D],o,ce,0,2),F([B,G,C],o,ce,0,2)];};
+const flower=(x,z,y,pc,cc,h)=>[...box(x,y,z,.035,h,.035,"#3f8f4a"),...cyl(x,y+h,z,.15,.15,.025,6,pc,.2),...cyl(x,y+h+.02,z,.06,.05,.035,4,cc)];
+function kjrScene(y){const a=[],cx=2.0,cz=-2.6,LK=[-2.8,2.4];
+ /* 樹木整體放大 30%，並重新排位避免擠在一起 */
+ /* 樹林沿島的後方與兩側呈弧形分布，前方留出草地、湖與木屋 */
+ const TR=[[-3.6,-2.4,1.5],[-5.5,-.6,.85],[-2.9,-4.5,1],[-.9,-4.9,.8],[1.0,-5.0,1],[4.3,-4.6,.8],[5.5,-2.3,.95],[5.9,.7,.7],[-1.5,-2.8,.6],[-4.5,-4.3,.7]].map(t=>[t[0],t[1],t[2]*1.3]);
+ TR.forEach(t=>a.push(...tree(t[0],t[1],t[2],y)));
+ /* 小湖泊：不規則的自然湖形（圓潤的腰豆形），外圈沙岸、內側湖水 */
+ const R=t=>1.35*(1+.2*Math.sin(2*t+.6)+.13*Math.sin(3*t+1.9)+.07*Math.sin(5*t+.3)),LP=(t,o)=>[LK[0]+(R(t)+o)*Math.cos(t)*1.15,LK[1]+(R(t)+o)*Math.sin(t)*.8],N=30,ring=o=>Array.from({length:N},(_,k)=>{const q=LP(6.2832*k/N,o);return[q[0],y+(o?.012:.03),q[1]];});
+ a.push(F(ring(.3),[LK[0],y-1,LK[1]],"#e8d9a8",0,1.4),F(ring(0),[LK[0],y-1,LK[1]],"#58b9ee",0,1.6),
+  ...cyl(-3.4,y+.06,2.0,.3,.3,.01,8,"#3f9b4f",0,1.7),...cyl(-2.2,y+.06,2.8,.22,.22,.01,8,"#3f9b4f",0,1.7),...cyl(-3.4,y+.07,2.0,.1,.1,.04,6,"#f6a8c8",0,1.8));
+ [[.5,.42],[2.3,.4],[4.1,.45],[5.4,.38]].forEach(r=>{const q=LP(r[0],r[1]);a.push(...box(q[0],y,q[1],.34+.1*Math.sin(r[0]*3),.22,.3,"#9aa0a6"));});
+ /* 小木屋：石基、疊木牆、紅褐屋頂、門窗、花箱、煙囪 */
+ a.push(...box(cx,y,cz,3.0,.22,2.4,"#8d8d8d"));
+ for(let k=0;k<6;k++)a.push(...(k%2?box(cx,y+.22+k*.27,cz,2.4,.27,2.3,k%4==1?"#b97a45":"#a8693a"):box(cx,y+.22+k*.27,cz,2.8,.27,1.9,k%4?"#a8693a":"#b97a45")));
+ a.push(...gable(cx,y+1.84,cz,3.5,2.9,1.2,"#7a3b2e","#a8693a"),...box(cx-.55,y+.22,cz+1.18,.56,1.15,.06,"#5a3d1e"),...sph(cx-.36,y+.8,cz+1.23,.04,"#ffd54a",1,1),
+  ...box(cx+.7,y+.82,cz+1.18,.66,.6,.07,"#5a3d1e"),...box(cx+.7,y+.86,cz+1.2,.5,.46,.075,"#bfe3ff"),
+  ...box(cx+.7,y+.6,cz+1.3,.74,.14,.2,"#7a4a1a"),...sph(cx+.5,y+.78,cz+1.3,.07,"#e0524a",1,1),...sph(cx+.7,y+.8,cz+1.3,.07,"#fff",1,1),...sph(cx+.9,y+.78,cz+1.3,.07,"#f6a8c8",1,1),
+  ...box(cx-.55,y,cz+1.5,1.3,.1,.6,"#c08a50"),...box(cx+1.0,y+1.5,cz-.5,.42,1.9,.42,"#8d6e63"),...box(cx+1.0,y+3.4,cz-.5,.56,.08,.56,"#6d4c41"),
+  ...sph(cx+1.05,y+3.75,cz-.5,.17,"#f3f3f3",1,1),...sph(cx+1.17,y+4.08,cz-.5,.12,"#f3f3f3",1,1));
+ /* 瑪格麗特（白瓣黃心）與野花、草叢：固定亂數撒在空地上，避開湖、木屋、樹、櫻花與小人偶 */
+ let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647,EX=TR;
+ const ok=(x,z)=>{const hw=7.67-Math.abs(z)/1.732-.7;if(Math.abs(x)>hw||Math.abs(z)>5.4)return 0;if(x>.1&&x<3.9&&z>-4.2&&z<-.4)return 0;
+  if(Math.hypot((x-LK[0])/1.15,(z-LK[1])/.8)<2.6||Math.hypot(x-3.8,z-3.2)<1.4||Math.hypot(x+4.75,z+.77)<.6)return 0;return EX.every(t=>Math.hypot(x-t[0],z-t[1])>t[2]*.85);};
+ const FL=[["#ffffff","#ffd54a"],["#ffffff","#ffd54a"],["#ffffff","#ffd54a"],["#f6a8c8","#fff2a0"],["#ffd54a","#c8791e"],["#c9a8f0","#fff2a0"]];
+ for(let n=0,m=0;n<500&&m<24;n++){const x=(rnd()-.5)*13,z=(rnd()-.5)*10.8;if(!ok(x,z))continue;const c=FL[Math.floor(rnd()*FL.length)];a.push(...flower(x,z,y,c[0],c[1],.28+rnd()*.2));m++;}
+ for(let n=0,m=0;n<600&&m<28;n++){const x=(rnd()-.5)*13,z=(rnd()-.5)*10.8;if(!ok(x,z))continue;const c=rnd()<.5?"#3aa35c":"#2d8a4e";
+  a.push(...cyl(x,y,z,.07,0,.3+rnd()*.12,4,c),...cyl(x+.07,y,z+.04,.06,0,.22,4,c));m++;}
+ return a;}
+function props(i,y){const a=[];switch(i.id){
+ case"kjr":a.push(...kjrScene(y));break;
+ case"magic":a.push(...box(0,y,0,1.8,1.4,1.6,"#efe8ff"),...cyl(0,y+1.4,0,1.6,0,1.3,4,"#2a1a5e",.785),...box(0,y,.82,.5,.8,.06,"#7a4a1a"),...sph(1.5,y+2.8,-.4,.22,"#ffd54a",1,1),...sph(-1.4,y+2.2,.6,.14,"#ffd54a",1,1));break;
+ case"japan":a.push(...mtn(.9,-.8,2,2.5,y),...box(-.9,y,.9,.24,1.5,.24,"#c8321f"),...box(.2,y,.9,.24,1.5,.24,"#c8321f"),...box(-.35,y+1.45,.9,1.7,.2,.34,"#c8321f"),...box(-.35,y+1.05,.9,1.15,.14,.2,"#c8321f"),...box(1.9,y,1,.9,.7,.8,"#f4e8d0"),...cyl(1.9,y+.7,1,.8,0,.5,4,"#7a3b2e",.785));break;
+ case"taiwan":a.push(...mtn(-.7,-.3,1.7,2.4,y),...mtn(1.1,.7,1.3,1.7,y),...mtn(-1.6,1.2,.9,1.1,y));break;
+ case"usa":[[-1.6,-.5,.8,2.4],[-.6,.2,.9,3.6],[.5,-.6,.8,2.0],[1.4,.5,.9,3.0],[-.3,1.5,.8,1.5]].forEach((b,k)=>a.push(...box(b[0],y,b[1],b[2],b[3],b[2],["#5ad0ee","#86d8f2","#3aa8d0"][k%3])));break;
+ case"sky":a.push(...cyl(-1.4,y,-.6,.32,.32,1.8,6,"#f4f6f8"),...box(-1.4,y+1.8,-.6,.9,.45,.9,"#5ad0ee"),...box(.3,y,.9,3,.05,.7,"#4a5568"),...box(.6,y+.2,.9,1.3,.28,.3,"#fff"),...box(.6,y+.28,.9,.3,.05,1.3,"#fff"),...box(1.15,y+.35,.9,.06,.35,.06,"#e0524a"));break;
+ case"ban":a.push(...box(0,y,0,2.4,1.5,1.5,"#e8d5a8"),...box(0,y,.78,.6,.9,.06,"#4a3520"),...cyl(-1.5,y,-.2,.45,.45,2.3,7,"#d9c28f"),...cyl(1.5,y,-.2,.45,.45,2.3,7,"#d9c28f"),...cyl(-1.5,y+2.3,-.2,.62,0,.9,7,"#5e6b88"),...cyl(1.5,y+2.3,-.2,.62,0,.9,7,"#5e6b88"));}
+ return a;}
+/* —— 島嶼 —— */
+const SEA=0,FLY=1.9;
+const isl=ISLANDS.map(i=>{const k=i.big?2:1,r=46*k/12,H=i.big?1.1:.8,y0=i.fly?FLY:0,f=[],col=rgb(i.color);
+ for(let a=0;a<6;a++){const t0=1.0472*a,t1=1.0472*(a+1);f.push(F([[r*Math.cos(t0),y0,r*Math.sin(t0)],[r*Math.cos(t1),y0,r*Math.sin(t1)],[r*Math.cos(t1),y0+H,r*Math.sin(t1)],[r*Math.cos(t0),y0+H,r*Math.sin(t0)]],[0,y0+H/2,0],"#"+mul(col,.7).map(v=>v.toString(16).padStart(2,"0")).join(""),0,0));}
+ f.push(F([0,1,2,3,4,5].map(a=>[r*Math.cos(1.0472*a),y0+H,r*Math.sin(1.0472*a)]),[0,y0,0],i.color,0,1));
+ f.push(...props(i,y0+H).map(q=>(q.k=1,q)));
+ const lx=-r*.62,lz=-r*.1,lamp=[...box(lx,y0+H,lz,.5,.16,.5,"#6b5a3a"),...cyl(lx,y0+H+.16,lz,.13,.12,1.0,6,"#b9b06a"),...cyl(lx,y0+H+.5,lz,.155,.155,.06,6,"#6f8a3a"),...cyl(lx,y0+H+1.0,lz,.155,.155,.06,6,"#6f8a3a"),...sph(lx,y0+H+1.2,lz,.1,"#ffd54a",1,1,1)].map(q=>(q.L=3,q));
+ return{i,k,r,H,y0,f,lamp,x:1.16*WX(i.x),z:1.16*WZ(i.y),lift:0};});
+const ISL=Object.fromEntries(isl.map(o=>[o.i.id,o]));
+/* —— 小人偶：貓咪法師與小狗法師牽手，北海道山雀停在狗狗肩上 —— */
+/* 任意方向的圓柱（手臂、尾巴、鬍鬚、垂耳）與雙面薄片（翅膀） */
+const bone=(p,q,r1,r2,n,c,cap=1)=>{const d=nm(sub(q,p)),t=Math.abs(d[1])<.9?[0,1,0]:[1,0,0],u=nm(cr(d,t)),v=cr(d,u),A=[],B=[],o=[(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2],f=[];
+ for(let k=0;k<n;k++){const g=6.2832*k/n,ca=Math.cos(g),sa=Math.sin(g),w=[0,1,2].map(i=>u[i]*ca+v[i]*sa);A.push([0,1,2].map(i=>p[i]+w[i]*r1));B.push([0,1,2].map(i=>q[i]+w[i]*r2));}
+ for(let k=0;k<n;k++){const j=(k+1)%n;f.push(F([A[k],A[j],B[j],B[k]],o,c,0,2));}if(cap)f.push(F(B,o,c,0,2),F(A,o,c,0,2));return f;};
+const dbl=(v,c)=>{const n=nm(cr(sub(v[1],v[0]),sub(v[2],v[0]))),m=[0,1,2].map(i=>v.reduce((s,p)=>s+p[i],0)/v.length);return[F(v,[m[0]+n[0],m[1]+n[1],m[2]+n[2]],c,0,2),F(v,[m[0]-n[0],m[1]-n[1],m[2]-n[2]],c,0,2)];};
+const xf=(fs,dx,k,yw)=>{const c=Math.cos(yw),s=Math.sin(yw);return fs.map(f=>({...f,v:f.v.map(p=>[(p[0]*c+p[2]*s)*k+dx,p[1]*k,(-p[0]*s+p[2]*c)*k]),n:[f.n[0]*c+f.n[2]*s,f.n[1],-f.n[0]*s+f.n[2]*c]}));};
+const mp=(p,dx,k,yw)=>{const c=Math.cos(yw),s=Math.sin(yw);return[(p[0]*c+p[2]*s)*k+dx,p[1]*k,(-p[0]*s+p[2]*c)*k];};
+/* 貓女主：橘色貓耳、鬍鬚、粉色蝴蝶結、淡紫蓬裙、捲曲尾巴 */
+const catGirl=()=>{const O="#f4a85c",OL="#fff0dc",PK="#f58a9b",f=[];
+ f.push(...cyl(0,0,0,.5,.27,.88,10,"#b565d9"),...cyl(0,0,0,.52,.5,.07,10,"#ffd54a"),...cyl(0,.88,0,.27,.21,.3,8,"#8e4bc0"),...cyl(0,1.16,0,.19,.19,.05,8,"#fff"),
+  ...box(-.08,1.08,.2,.1,.08,.05,PK),...box(.08,1.08,.2,.1,.08,.05,PK),...sph(0,1.12,.21,.04,"#ffb3c1",1,1,1),
+  ...sph(0,1.37,0,.33,O),...sph(0,1.27,.27,.12,OL,.8,0,1),...sph(0,1.3,.385,.035,PK,1,1,1),
+  ...sph(-.12,1.4,.29,.06,"#222",1,1,1),...sph(.12,1.4,.29,.06,"#222",1,1,1),...sph(-.105,1.425,.335,.02,"#fff",1,1,1),...sph(.135,1.425,.335,.02,"#fff",1,1,1),
+  ...sph(-.2,1.3,.25,.055,PK,.6,1,1),...sph(.2,1.3,.25,.055,PK,.6,1,1),
+  ...bone([-.17,1.29,.3],[-.5,1.33,.32],.008,.005,3,"#888"),...bone([-.17,1.25,.3],[-.5,1.21,.32],.008,.005,3,"#888"),...bone([.17,1.29,.3],[.5,1.33,.32],.008,.005,3,"#888"),...bone([.17,1.25,.3],[.5,1.21,.32],.008,.005,3,"#888"),
+  ...cyl(-.22,1.52,0,.13,0,.34,3,O,.5),...cyl(.22,1.52,0,.13,0,.34,3,O,.5),...cyl(-.22,1.52,.05,.07,0,.24,3,PK,.5),...cyl(.22,1.52,.05,.07,0,.24,3,PK,.5),
+  ...cyl(0,1.66,0,.3,.3,.04,10,"#3b2470"),...cyl(0,1.69,0,.22,0,.5,8,"#3b2470"),...cyl(0,1.69,0,.23,.2,.07,8,"#ffd54a"),
+  ...bone([0,.4,-.42],[0,.28,-.7],.09,.07,5,O),...bone([0,.28,-.7],[0,.5,-.95],.07,.055,5,O),...bone([0,.5,-.95],[.05,.85,-.92],.055,.04,5,O),...sph(.05,.88,-.92,.05,"#fff",1,0,1));return f;};
+/* 狗男主：垂耳、奶油色口鼻與黑鼻頭、紅圍巾、藍色長袍 */
+const dogBoy=()=>{const D="#d9b382",DD="#8a5a2b",DL="#f6e3c6",f=[];
+ f.push(...cyl(0,0,0,.46,.3,.92,10,"#2f5fa8"),...cyl(0,0,0,.48,.46,.07,10,"#ffd54a"),...cyl(0,.92,0,.3,.24,.26,8,"#24498a"),...cyl(0,1.14,0,.26,.26,.09,8,"#e0524a"),...box(.14,.72,.24,.1,.42,.05,"#e0524a"),...sph(0,1.02,.27,.05,"#ffd54a",1,1,1),
+  ...sph(0,1.4,0,.34,D),...sph(.13,1.46,.26,.1,DD,.9,0,1),...sph(0,1.3,.3,.17,DL,.75),...sph(0,1.36,.455,.06,"#222",.8,1,1),...box(0,1.19,.36,.07,.02,.12,"#f58a9b"),
+  ...sph(-.13,1.46,.3,.055,"#222",1,1,1),...sph(.13,1.46,.3,.055,"#222",1,1,1),...sph(-.115,1.485,.345,.02,"#fff",1,1,1),...sph(.145,1.485,.345,.02,"#fff",1,1,1),
+  ...bone([-.3,1.62,.02],[-.45,1.2,.02],.12,.09,4,DD),...bone([.3,1.62,.02],[.45,1.2,.02],.12,.09,4,DD),
+  ...cyl(0,1.72,0,.34,.34,.04,10,"#1c2c5a"),...cyl(0,1.75,0,.25,0,.48,8,"#1c2c5a"),...cyl(0,1.75,0,.26,.23,.07,8,"#ffd54a"),...bone([0,.4,-.4],[0,.68,-.56],.08,.05,4,D));return f;};
+const pawn=(()=>{const XC=-.68,KC=.95,YC=.28,XD=.68,KD=1.08,YD=-.28,f=[...xf(catGirl(),XC,KC,YC),...xf(dogBoy(),XD,KD,YD)];
+ const sc=mp([.28,1.0,.02],XC,KC,YC),sd=mp([-.3,1.0,.02],XD,KD,YD),H1=[-.07,.8,.2],H2=[.07,.8,.2],el=(S,H)=>[(S[0]+H[0])/2,Math.min(S[1],H[1])-.1,(S[2]+H[2])/2+.12];
+ /* 內側手臂：肩→手肘→手，兩手在中間輕握 */
+ f.push(...bone(sc,el(sc,H1),.08,.07,5,"#8e4bc0"),...bone(el(sc,H1),H1,.07,.06,5,"#8e4bc0"),...sph(...H1,.07,"#f4a85c",1,0,1),
+        ...bone(sd,el(sd,H2),.09,.075,5,"#24498a"),...bone(el(sd,H2),H2,.075,.065,5,"#24498a"),...sph(...H2,.075,"#d9b382",1,0,1));
+ /* 外側手臂：貓女主輕垂，狗男主高高揮手 */
+ const co=mp([-.28,1.0,.02],XC,KC,YC),dw=mp([.3,1.0,.02],XD,KD,YD);
+ f.push(...bone(co,[co[0]-.2,.74,.1],.08,.065,5,"#8e4bc0"),...sph(co[0]-.2,.72,.1,.065,"#f4a85c",1,0,1),
+        ...bone(dw,[dw[0]+.3,1.3,.1],.09,.075,5,"#24498a"),...bone([dw[0]+.3,1.3,.1],[dw[0]+.42,1.62,.16],.075,.065,5,"#24498a"),...sph(dw[0]+.43,1.66,.16,.075,"#d9b382",1,0,1));
+ return f;})();
+/* 北海道山雀（雪精靈）：每一格重新計算翅膀角度；白色圓滾身體、小黑嘴、長尾巴 */
+const birdFaces=a=>{const f=[...sph(0,0,0,.19,"#fff",.95),...sph(0,.17,.1,.13,"#fff"),...sph(.05,.2,.21,.03,"#111",1,1,1),...sph(-.05,.2,.21,.03,"#111",1,1,1),...box(0,.17,.24,.04,.03,.05,"#222"),
+  ...sph(.09,.14,.18,.03,"#f4a9b5",1,1,1),...sph(-.09,.14,.18,.03,"#f4a9b5",1,1,1),...sph(0,.04,-.1,.1,"#d9bd9a",.7,0,1),...box(0,-.02,-.4,.05,.03,.4,"#2a2a2a")];
+ const c=Math.cos(a),s=Math.sin(a);[-1,1].forEach(d=>f.push(...dbl([[d*.08,.06,.06],[d*(.08+.42*c),.06+.42*s,0],[d*(.08+.36*c),.02+.36*s,-.2],[d*.08,.02,-.14]],"#f1eee9")));return f;};
+/* —— 連結各島的鐵橋：每座橋取材自一座知名橋樑；橋沿著島與島之間的直線，由 KJR 邊緣通到各島邊緣 —— */
+const slab=(x0,y0,x1,y1,w,t,c,z=0)=>{const h=w/2,A=[x0,y0,z-h],B=[x1,y1,z-h],C=[x1,y1,z+h],D=[x0,y0,z+h],A2=[x0,y0-t,z-h],B2=[x1,y1-t,z-h],C2=[x1,y1-t,z+h],D2=[x0,y0-t,z+h],o=[(x0+x1)/2,(y0+y1)/2-t/2,z];
+ return[F([A,B,C,D],o,c,0,2),F([D,C,C2,D2],o,c,0,2),F([A,B,B2,A2],o,c,0,2),F([B,C,C2,B2],o,c,0,2),F([A,D,D2,A2],o,c,0,2)];};
+const cb=(p,q,r,c)=>bone(p,q,r,r,3,c,0),poly=(a,r,c)=>a.slice(1).flatMap((q,i)=>cb(a[i],q,r,c));
+const sag=(x1,y1,x2,y2,s,n,z)=>Array.from({length:n+1},(_,k)=>{const u=k/n;return[x1+(x2-x1)*u,y1+(y2-y1)*u-4*s*u*(1-u),z];});
+function mkBridge(id,L,ys,ye){const yd=x=>ys+(ye-ys)*x/L,f=[],dk=c=>f.push(...slab(0,ys,L,ye,.92,.14,"#58626e"),...slab(0,ys+.1,L,ye+.1,.05,.1,c,.43),...slab(0,ys+.1,L,ye+.1,.05,.1,c,-.43));
+ const susp=(C,x1,x2,tz,top,cr,hn)=>[-1,1].forEach(sg=>{const z=sg*.4,zt=sg*tz,t1=yd(x1)+top,t2=yd(x2)+top,m=sag(x1,t1,x2,t2,(t1+t2)/2-(yd(L/2)+.48),6,zt);
+   f.push(...poly([[0,yd(0)+.18,z],[x1,t1,zt]],cr,C),...poly(m,cr,C),...poly([[x2,t2,zt],[L,yd(L)+.18,z]],cr,C));hn.forEach(k=>{const q=m[k];f.push(...cb(q,[q[0],yd(q[0])+.1,z],.012,C));});});
+ switch(id){
+ case"usa":{const C="#d9442b",x1=.2*L,x2=.8*L,h=1.9;dk(C);   /* 金門大橋 */
+  [x1,x2].forEach(x=>{[-.4,.4].forEach(z=>f.push(...box(x,yd(x),z,.12,h,.12,C)));[.6,1.15,1.7].forEach(y=>f.push(...box(x,yd(x)+y,0,.09,.07,.92,C)));});
+  susp(C,x1,x2,.4,h,.025,[1,2,4,5]);break;}
+ case"ban":{const S="#aab4c2",R="#3b4a6b",B="#4a6fa5",x1=.24*L,x2=.76*L;dk(B);   /* 倫敦塔橋 */
+  [x1,x2].forEach(x=>{const y=yd(x);f.push(...box(x,y,0,.55,1.5,.9,S),...cyl(x,y+1.5,0,.3,0,.45,4,R,.785),...box(x,y+.7,.46,.14,.3,.03,"#2b3550"),...box(x,y+.7,-.46,.14,.3,.03,"#2b3550"));
+   [[-.2,-.34],[.2,-.34],[-.2,.34],[.2,.34]].forEach(q=>f.push(...cyl(x+q[0],y+1.5,q[1],.09,0,.28,4,R,.785)));});
+  f.push(...box((x1+x2)/2,yd(L/2)+1.05,0,x2-x1-.5,.1,.5,B));
+  [-.4,.4].forEach(z=>f.push(...poly([[0,yd(0)+.15,z],[x1-.1,yd(x1)+1.4,z]],.025,B),...poly([[x2+.1,yd(x2)+1.4,z],[L,yd(L)+.15,z]],.025,B)));break;}
+ case"magic":{const S="#b8a58a",C="#7d6e5a",x1=.3*L,x2=.7*L;dk(C);   /* 布魯克林大橋 */
+  [x1,x2].forEach(x=>{const y=yd(x);[-.3,.3].forEach(z=>f.push(...box(x,y,z,.2,1.7,.2,S),...cyl(x,y+1.7,z,.14,0,.28,4,S,.785)));[.9,1.45].forEach(h=>f.push(...box(x,y+h,0,.2,.12,.8,S)));});
+  susp(C,x1,x2,.3,1.95,.022,[2,4]);
+  [x1,x2].forEach(x=>[-.4,.4].forEach(z=>[-.8,-.45,.45,.8].forEach(d=>{const xx=Math.max(.12,Math.min(L-.12,x+d));f.push(...cb([x,yd(x)+1.95,z*.75],[xx,yd(xx)+.08,z],.012,C));})));break;}
+ case"japan":{const W="#e8ecf3",C="#aab4c8",x1=.22*L,x2=.78*L,h=1.75;dk("#f4a9b5");   /* 東京彩虹大橋 */
+  [x1,x2].forEach(x=>{const y=yd(x);[-1,1].forEach(sg=>f.push(...bone([x,y,sg*.45],[x,y+h,sg*.28],.06,.045,4,W)));f.push(...box(x,y+h-.04,0,.09,.07,.62,W),...box(x,y+.8,0,.08,.06,.78,W));});
+  susp(C,x1,x2,.28,h,.024,[1,2,4,5]);break;}
+ case"taiwan":{const C="#c8321f",xm=L/2,y=yd(xm);dk(C);   /* 斜張橋 */
+  f.push(...box(xm,y,0,.18,2.4,.3,C),...cyl(xm,y+2.4,0,.14,0,.3,4,C,.785));
+  [-1,1].forEach(sg=>[.4,.75,1.1].forEach((d,k)=>[-1,1].forEach(zz=>{const x=Math.max(.15,Math.min(L-.15,xm+sg*d));f.push(...cb([xm,y+2.15-k*.2,0],[x,yd(x)+.1,zz*.42],.02,"#a8301f"));})));break;}
+ case"sky":{const G="#6b7280",S="#c9b79c";dk(G);   /* 雪梨海港大橋：鋼拱 */
+  [0,L].forEach(x=>f.push(...box(x===0?.12:L-.12,yd(x)-.05,0,.26,.6,1.05,S)));
+  [-1,1].forEach(sg=>{const z=sg*.36,pts=Array.from({length:9},(_,k)=>{const u=k/8;return[L*u,yd(L*u)+.12+6*u*(1-u),z];});
+   f.push(...poly(pts,.045,G));[1,2,3,5,6,7].forEach(k=>{const q=pts[k];f.push(...cb(q,[q[0],yd(q[0])+.1,z],.014,G));});
+   if(sg>0)[2,4,6].forEach(k=>f.push(...box(pts[k][0],pts[k][1]-.03,0,.05,.05,.72,G)));});}
+ }return f;}
+const bridges=isl.filter(o=>o.i.id!=="kjr").map(o=>{const K=ISL.kjr,dx=o.x-K.x,dz=o.z-K.z,ph=Math.atan2(dz,dx),
+ ed=(R,a)=>{let q=((a*180/Math.PI)%60+60)%60;q=Math.abs(q-30);return R*Math.cos(Math.PI/6)/Math.cos(q*Math.PI/180);},sK=ed(K.r,ph),eO=ed(o.r,ph+Math.PI),L=Math.hypot(dx,dz)-sK-eO;
+ return{o,L,ph,sx:K.x+Math.cos(ph)*sK,sz:K.z+Math.sin(ph)*sK,yaw:-ph,f:mkBridge(o.i.id,L,K.H,o.y0+o.H)};});
+const P={x:0,z:0,y:0,yaw:0,tx:0,tz:0,fx:0,fz:0,t0:-1,hop:0,ready:0};
+const anc=id=>{const o=ISL[id];return[o.x+o.r*.5,o.z+o.r*.42];};
+movePet=function(id){const[x,z]=anc(id);if(!P.ready||REDUCE){P.x=P.tx=x;P.z=P.tz=z;P.ready=1;P.t0=-1;return;}P.fx=P.x;P.fz=P.z;P.tx=x;P.tz=z;P.t0=performance.now();};
+drawMap=function(){};
+/* —— 船 —— */
+const ship={f:[...box(0,0,0,3.6,.55,1.1,"#8a5a2b",1),...box(0,.55,0,3.2,.1,.9,"#a8743a",1),...box(1.9,.2,0,.7,.45,.7,"#8a5a2b",1),...cyl(0,.6,-.24,.07,.07,3.1,6,"#5a3d1e",0,2),...box(0,.85,-.12,2.6,1.7,.06,"#fffaf0",3),...box(0,2.55,-.12,3,.1,.1,"#5a3d1e",4),...box(.5,3.3,-.24,.9,.34,.04,"#e0524a",4)],
+ x:WX(SHIP.x)-1.6,z:WZ(SHIP.y)-1.4,yaw:0};
+/* —— 相機 —— */
+const cam={yaw:.0,pitch:.78,D:44,tz:3.5};const DEF={...cam};let W=1,Hh=1,hits=[];
+const L=nm([.45,.8,.35]);
+function view(p){const c=Math.cos(cam.yaw),s=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),x=p[0],y=p[1],z=p[2]-cam.tz,x1=x*c+z*s,z1=-x*s+z*c,d=cam.D-y*sp-z1*cp,f=W*1.18;
+ return[W/2+f*x1/d,Hh*.58-f*(y*cp-z1*sp)/d,d];}
+function drawObj(o,x,y,z,yaw,hid,tag,sc=1,ysh){const c=Math.cos(yaw),s=Math.sin(yaw),cc=Math.cos(cam.yaw),cs=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),
+ C=[-cam.D*cp*cs,cam.D*sp,cam.D*cp*cc+cam.tz],out=[];
+ for(const fc of o){const v=fc.v.map(p=>[(p[0]*c+p[2]*s)*sc+x,p[1]*sc+y+(ysh?ysh(p[0]):0),(-p[0]*s+p[2]*c)*sc+z]),n=[fc.n[0]*c+fc.n[2]*s,fc.n[1],-fc.n[0]*s+fc.n[2]*c];
+  if(dt(n,sub(C,v[0]))<=0)continue;const q=v.map(view);const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);out.push({q,sz:Math.max(...xs)-Math.min(...xs)+Math.max(...ys)-Math.min(...ys),d:q.reduce((a,b)=>a+b[2],0)/q.length,L:fc.L,sh:fc.e?1:.5+.62*Math.max(0,dt(n,L)),c:fc.c});}
+ out.sort((a,b)=>a.L-b.L||b.d-a.d);
+ for(const f of out){ctx.beginPath();f.q.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+  const col=`rgb(${f.c.map(v=>Math.min(255,v*f.sh)|0)})`;ctx.fillStyle=ctx.strokeStyle=col;ctx.lineWidth=.7;ctx.fill();if(f.sz>14)ctx.stroke();hits.push([tag,f.q]);}}
+const inPoly=(p,x,y)=>{let r=0;for(let i=0,j=p.length-1;i<p.length;j=i++)if((p[i][1]>y)!=(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])r=!r;return r;};
+const cntTxt=i=>cnt(i)?cnt(i)+" 檔":(i.links&&!i.articles.length?i.links.length+" 連結":i.articles.length+" 篇");
+/* —— 日式花火：新文章所在的島，發射筒緩緩升起一發花火；菊花（金＋粉紅花心）與垂柳輪流綻放 —— */
+const fib=n=>Array.from({length:n},(_,i)=>{const y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y),a=i*2.39996;return[r*Math.cos(a),y,r*Math.sin(a)];});
+const D1=fib(120),D2=fib(26),DW=fib(84),jt=i=>.88+.24*((Math.sin(i*12.9898)*43758.5453)%1+1)%1;
+const FT=11000,UP=2600,GOLD="255,168,0",AMB="255,112,20",PINK="255,85,145";
+function fwDot(p,rw,rgb,al,halo){const q=view(p),px=rw*W*1.18/q[2];if(halo){ctx.fillStyle=`rgba(${rgb},${al*.28})`;ctx.beginPath();ctx.arc(q[0],q[1],px*2.4,0,6.2832);ctx.fill();}
+ ctx.fillStyle=`rgba(${rgb},${al})`;ctx.beginPath();ctx.arc(q[0],q[1],px,0,6.2832);ctx.fill();}
+function fireworks(t){isl.filter(o=>hasNew(o.i)&&!o.i.nolamp).forEach((o,ix)=>{
+ const L=[o.x-o.r*.62,o.y0+o.H+o.lift+1.25,o.z-o.r*.1],B=[o.x+o.r*.12,L[1]+6.4,o.z-o.r*.12],tt=REDUCE?UP+1300:(t+ix*3300)%FT,type=REDUCE?0:Math.floor((t+ix*3300)/FT)%2;
+ /* 發射筒口的呼吸微光（兩發之間也看得出有新文章） */
+ const gq=view(L),gr=(REDUCE?.5:.5+.5*Math.sin(t/700))*.35+.35,gp=W*1.18/gq[2],g=ctx.createRadialGradient(gq[0],gq[1],0,gq[0],gq[1],gp*.9);
+ g.addColorStop(0,`rgba(255,200,60,${gr})`);g.addColorStop(1,"rgba(255,200,60,0)");ctx.fillStyle=g;ctx.beginPath();ctx.arc(gq[0],gq[1],gp*.9,0,6.2832);ctx.fill();
+ if(tt<UP){const u=tt/UP,at=v=>{const e=1-(1-v)*(1-v);return[L[0]+(B[0]-L[0])*e+.3*Math.sin(v*7)*(1-v),L[1]+(B[1]-L[1])*e,L[2]+(B[2]-L[2])*e];};
+  for(let k=11;k>=0;k--)fwDot(at(Math.max(0,u-k*.02)),.11*(1-k/14),GOLD,(1-k/12)*.85,k==0);fwDot(at(u),.06,"255,255,255",1);return;}
+ const tau=(tt-UP)/1000,R=type?3.8:3.7,life=type?4.8:2.9;if(tau>life+.2)return;
+ const bq=view(B),a1=Math.max(0,1-tau/life),fl=Math.max(0,1-tau/.35),nr=R*W*1.18/bq[2]*1.5;
+ /* 夜幕般的淡色光暈，讓花火在淺色底上更清楚 */
+ const ng=ctx.createRadialGradient(bq[0],bq[1],0,bq[0],bq[1],nr);ng.addColorStop(0,`rgba(23,50,77,${.2*a1*Math.min(1,tau*5)})`);ng.addColorStop(1,"rgba(23,50,77,0)");
+ ctx.fillStyle=ng;ctx.beginPath();ctx.arc(bq[0],bq[1],nr,0,6.2832);ctx.fill();
+ if(fl>0)fwDot(B,.8*(1-fl)+.25,"255,255,255",fl*.95,1);
+ const P3=(d,r,dr,j)=>[B[0]+d[0]*r*j,B[1]+d[1]*r*j-dr,B[2]+d[2]*r*j];
+ if(!type){ /* 菊花：金色與琥珀色的星點帶短光尾，中間一圈粉紅花心 */
+  D1.forEach((d,i)=>{for(let k=0;k<3;k++){const tk=Math.max(0,tau-k*.07),r=R*(1-Math.exp(-2.6*tk)),dr=.3*tk*tk;let al=Math.max(0,1-tau/life)**1.1*(1-k*.3);if(tau>1.6)al*=.65+.35*Math.sin(tau*38+i);if(al>.02)fwDot(P3(d,r,dr,jt(i)),.1*(1-k*.26),i%4?GOLD:AMB,al,k==0);}});
+  const a2=Math.max(0,1-tau/2.1),r2=R*.5*(1-Math.exp(-3*tau));D2.forEach((d,i)=>{if(a2>.02)fwDot(P3(d,r2,.2*tau*tau,1),.095,PINK,a2,1);});
+ }else{ /* 垂柳：金色光點向外綻開後，長長的光尾緩緩垂落 */
+  DW.forEach((d,i)=>{for(let k=0;k<7;k++){const tk=Math.max(0,tau-k*.1),r=R*(1-Math.exp(-2.2*tk)),al=Math.max(0,1-tau/life)**1.05*(1-k/7)*.95;if(al>.02)fwDot(P3(d,r,.75*tk*tk,jt(i)),.1*(1-k/9),tau>2.4?AMB:GOLD,al,k==0);}});
+ }});}
+function frame(t){requestAnimationFrame(frame);if($("#world").hidden||document.hidden)return;
+ const r=cv.getBoundingClientRect();if(Math.abs(cv.width-r.width*DPR)>1){cv.width=r.width*DPR;cv.height=r.height*DPR;}W=r.width;Hh=r.height;
+ ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,Hh);hits=[];
+ if(P.t0>=0){const p=Math.min(1,(t-P.t0)/(REDUCE?1:900)),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;P.x=P.fx+(P.tx-P.fx)*e;P.z=P.fz+(P.tz-P.fz)*e;P.hop=p<1?Math.abs(Math.sin(p*Math.PI*7))*.9:0;
+  if(p<1)P.yaw+=((Math.atan2(P.tx-P.fx,P.tz-P.fz)+Math.PI*0)-P.yaw)*.08;else{P.t0=-1;} }else P.yaw+=(0-P.yaw)*.06;
+ /* 海面、航線、影子 */
+ ctx.beginPath();for(let a=0;a<48;a++){const q=view([18.2*Math.cos(a/48*6.2832),0,16*Math.sin(a/48*6.2832)+3.5]);a?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.closePath();
+ ctx.fillStyle="#d3e8f5";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
+ 
+ isl.forEach(o=>{const lf=(current===o.i.id?.5:0);o.lift+=(lf-o.lift)*.12;ctx.beginPath();for(let a=0;a<6;a++){const q=view([o.x+o.r*Math.cos(1.0472*a)+.5,.01,o.z+o.r*Math.sin(1.0472*a)+.5]);a?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.closePath();ctx.fillStyle="rgba(23,50,77,.16)";ctx.fill();});
+ bridges.forEach(b=>{const c=Math.cos(b.ph),sn=Math.sin(b.ph),q=[[0,-.5],[b.L,-.5],[b.L,.5],[0,.5]].map(u=>view([b.sx+c*u[0]-sn*u[1]+.5,.01,b.sz+sn*u[0]+c*u[1]+.5]));ctx.beginPath();q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.fillStyle="rgba(23,50,77,.13)";ctx.fill();});
+ /* 物件依遠近排序後繪製 */
+ const sw=REDUCE?0:Math.sin(t/900),objs=isl.map(o=>({d:view([o.x,o.H/2+o.y0,o.z])[2],run:()=>{const by=o.y0+o.lift+(o.i.fly&&!REDUCE?Math.sin(t/1200)*.12:0);
+   drawObj(o.f,o.x,by-o.y0,o.z,0,0,o.i.id);if(hasNew(o.i)&&!o.i.nolamp)drawObj(o.lamp,o.x,by-o.y0,o.z,0,0,o.i.id);}}));
+ bridges.forEach(b=>{const mx=b.sx+Math.cos(b.ph)*b.L/2,mz=b.sz+Math.sin(b.ph)*b.L/2;objs.push({d:view([mx,1.2,mz])[2]-.3,run:()=>drawObj(b.f,b.sx,0,b.sz,b.yaw,0,"pawn",1,x=>ISL.kjr.lift+(b.o.lift-ISL.kjr.lift)*x/b.L)});});
+ objs.push({d:view([ship.x,1.5,ship.z])[2],run:()=>{const by=sw*.1;drawObj(ship.f,ship.x,by,ship.z,sw*.06,0,"ship",1.15);
+  const cs=Math.cos(sw*.06),sn=Math.sin(sw*.06),w=(u,v)=>view([ship.x+(u*cs-.08*sn)*1.15,by+v*1.15,ship.z+(-u*sn-.08*cs)*1.15]),a=w(0,1.75),pu=w(1,1.75),pv=w(0,2.75);
+  const ax=pu[0]-a[0],ay=pu[1]-a[1],bx=pv[0]-a[0],by2=pv[1]-a[1];if(ax*(-by2)-ay*(-bx)>0){ctx.save();ctx.transform(ax,ay,-bx,-by2,a[0],a[1]);ctx.scale(.036,.036);ctx.translate(0,2);
+   ctx.fillStyle="#17324d";ctx.textAlign="center";ctx.font="800 14px sans-serif";const Ls=[...SHIP.label],n=Math.ceil(Ls.length/2);ctx.fillText(Ls.slice(0,n).join(""),0,-3);ctx.fillText(Ls.slice(n).join(""),0,13);ctx.restore();}}});
+ const py=P.hop+(REDUCE?0:Math.abs(Math.sin(t/500))*.04),cur=ISL[current];
+ const base=(cur?cur.y0+cur.H+cur.lift:0)+py;
+ objs.push({d:view([P.x,1,P.z])[2]-2.2,run:()=>drawObj(pawn,P.x,base,P.z,P.yaw,0,"pawn",1.7)});
+ const ta=REDUCE?.8:t*.0016,bl=1.15*Math.cos(ta),bz=.8*Math.sin(ta),bh=1.5+.28*Math.sin(2*ta+1)+(REDUCE?0:.05*Math.sin(t/60)),hd=Math.atan2(-1.15*Math.sin(ta),.8*Math.cos(ta)),cy=P.yaw,
+  wx=P.x+(bl*Math.cos(cy)+bz*Math.sin(cy))*1.7,wz=P.z+(-bl*Math.sin(cy)+bz*Math.cos(cy))*1.7,wy=base+bh*1.7;
+ objs.push({d:view([wx,wy,wz])[2]-2.2,run:()=>drawObj(birdFaces(REDUCE?.3:Math.sin(t/55)*.85+.15),wx,wy,wz,cy+hd,0,"pawn",2.2)});
+ objs.sort((a,b)=>b.d-a.d).forEach(o=>o.run());
+ fireworks(t);
+ /* 島名標籤 */
+ ctx.textAlign="center";isl.forEach(o=>{const q=view([o.x,o.y0+o.H+o.lift,o.z+o.r*.52]),fs=Math.max(11,Math.min(24,q[2]>0?W*1.18*o.r/q[2]*.19:12));
+  ctx.font=`800 ${fs}px sans-serif`;ctx.lineJoin="round";ctx.lineWidth=fs*.28;ctx.strokeStyle="rgba(23,50,77,.85)";ctx.fillStyle="#fff";
+  ctx.strokeText(o.i.name,q[0],q[1]);ctx.fillText(o.i.name,q[0],q[1]);ctx.font=`600 ${fs*.7}px sans-serif`;ctx.lineWidth=fs*.2;ctx.strokeText(cntTxt(o.i),q[0],q[1]+fs*.85);ctx.fillText(cntTxt(o.i),q[0],q[1]+fs*.85);});}
+requestAnimationFrame(frame);
+/* —— 操作：拖曳旋轉、滾輪／雙指縮放、點一下選島 —— */
+const ptr=new Map();let down=null,pd=0;
+const pickAt=(e)=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;for(let k=hits.length-1;k>=0;k--)if(inPoly(hits[k][1],x,y))return hits[k][0];return null;};
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);down={x:e.clientX,y:e.clientY,t:performance.now(),m:0};cv.style.cursor="grabbing";
+ if(ptr.size==2){const[a,b]=[...ptr.values()];pd=Math.hypot(a[0]-b[0],a[1]-b[1]);}});
+cv.addEventListener("pointermove",e=>{if(!ptr.has(e.pointerId)){const h=pickAt(e);cv.style.cursor=h&&h!=="pawn"?"pointer":"grab";return;}
+ const o=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptr.size==2){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)cam.D=Math.max(24,Math.min(66,cam.D*pd/d));pd=d;down&&(down.m=99);return;}
+ const dx=e.clientX-o[0],dy=e.clientY-o[1];if(down)down.m+=Math.abs(dx)+Math.abs(dy);cam.yaw+=dx*.008;cam.pitch=Math.max(.4,Math.min(1.3,cam.pitch+dy*.006));});
+const up=e=>{ptr.delete(e.pointerId);cv.style.cursor="grab";pd=0;if(e.type==="pointerup"&&down&&down.m<8&&performance.now()-down.t<700&&ptr.size==0){const h=pickAt(e);
+ if(h==="ship")window.open(SHIP.url,"_blank","noopener,noreferrer");else if(h&&ISL[h])pick(h);}if(!ptr.size)down=null;};
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+cv.addEventListener("wheel",e=>{e.preventDefault();cam.D=Math.max(24,Math.min(66,cam.D*Math.exp(e.deltaY*.001)));},{passive:false});
+cv.addEventListener("dblclick",()=>Object.assign(cam,DEF));
+/* —— 鍵盤／讀屏：隱藏的島嶼按鈕與船的連結 —— */
+const nav=document.createElement("div");nav.style.cssText="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)";nav.setAttribute("role","group");nav.setAttribute("aria-label","七座文章島");
+ISLANDS.forEach(i=>{const b=document.createElement("button");b.textContent=i.name+"，"+cntTxt(i);b.onclick=()=>pick(i.id);nav.append(b);});
+const sa=document.createElement("a");sa.href=SHIP.url;sa.target="_blank";sa.rel="noopener noreferrer";sa.textContent=SHIP.label;nav.append(sa);cv.after(nav);
+const pets=$("#pets");pets.removeAttribute("role");pets.removeAttribute("aria-label");pets.innerHTML='<span>拖曳旋轉・滾輪或雙指縮放</span> <button type="button">重置視角</button>';
+pets.querySelector("button").onclick=()=>Object.assign(cam,DEF);
+document.querySelectorAll("button").forEach(b=>{if(/島上動物/.test(b.textContent))b.style.display="none";});
+movePet(current);
+})();
 </script>
 </body>
 </html>
